@@ -1,2 +1,5 @@
-# push-and-break
-PUSH &amp; BREAK: card MOBA board game in the browser
+# PUSH & BREAK
+
+Карточная MOBA в браузере: герои, три линии, башни, замки, лавка, проклятия и силы фракций. От 2 до 6 игроков: по сети, с ботами или за одним экраном.
+
+Игра целиком лежит в `index.html` и публикуется через GitHub Pages. Картинки загружаются с CDN.
