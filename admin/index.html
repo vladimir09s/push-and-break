@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>PUSH &amp; BREAK · статистика</title>
+<style>
+:root{--bg:#0c0a18;--card:#16132a;--line:#2a2546;--tx:#ece6ff;--mut:#9a92b8;--gold:#f3c34a;--blue:#4fb3ff;--red:#ff5a6a;--grn:#5fd068}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 16px 60px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+h1{font:800 22px/1 Georgia,serif;letter-spacing:.06em;color:var(--gold);margin:0;flex:1}
+h2{font-size:15px;margin:0 0 10px;color:var(--gold);letter-spacing:.03em}
+button,select{background:#241f40;color:var(--tx);border:1px solid #3a3360;border-radius:8px;padding:7px 12px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--gold)}
+.gold{background:linear-gradient(#f6d36a,#d9a12e);color:#2a1c00;border:0;font-weight:700}
+.mut{color:var(--mut)}
+.grid{display:grid;gap:12px}
+.kpis{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));margin-bottom:12px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kpi b{display:block;font-size:26px;line-height:1.1;margin-top:4px}
+.kpi small{color:var(--mut)}
+.kpi.live b{color:var(--grn)}
+.two{grid-template-columns:1fr 1fr}
+@media(max-width:800px){.two{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{color:var(--mut);font-weight:600;cursor:default}
+td.n,th.n{text-align:right}
+.bar{height:8px;border-radius:4px;background:#2a2546;position:relative;min-width:80px}
+.bar i{position:absolute;inset:0 auto 0 0;border-radius:4px;background:var(--gold)}
+.pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px}
+.p-live{background:#163a22;color:var(--grn)}.p-end{background:#2a2546;color:var(--tx)}.p-ab{background:#3a1820;color:#ff9aa5}
+.chart svg{width:100%;height:auto;display:block}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--mut);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.rows div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line)}
+.rows div:last-child{border:0}
+#login{max-width:420px;margin:80px auto;text-align:center}
+#login p{color:var(--mut)}
+.err{color:#ff9aa5;margin-top:10px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <div id="login" class="card">
+  <h1 style="margin-bottom:12px">PUSH &amp; BREAK</h1>
+  <p>Статистика игры. Войдите аккаунтом Google владельца.</p>
+  <button class="gold" id="btnIn">Войти через Google</button>
+  <div class="err" id="err"></div>
+ </div>
+ <div id="app" class="hidden">
+  <header>
+   <h1>PUSH &amp; BREAK · статистика</h1>
+   <select id="range"><option value="1">Сегодня</option><option value="7" selected>7 дней</option><option value="30">30 дней</option><option value="3650">Всё время</option></select>
+   <button id="btnRef">Обновить</button>
+   <button id="btnClean" title="Удалить онлайн-комнаты старше 2 дней и устаревшие отметки онлайна">Очистить старое</button>
+   <button id="btnOut">Выйти</button>
+  </header>
+  <p class="mut" id="upd" style="margin:-8px 0 12px"></p>
+  <div class="grid kpis" id="kpis"></div>
+  <div class="card chart"><h2>По дням</h2><div id="chart"></div><div class="legend"><span><i style="background:var(--blue)"></i>посетители</span><span><i style="background:var(--gold)"></i>партии</span><span><i style="background:var(--grn)"></i>доиграно</span></div></div>
+  <div class="grid two">
+   <div class="card"><h2>Режимы</h2><div class="rows" id="modes"></div></div>
+   <div class="card"><h2>Посетители</h2><div class="rows" id="visit"></div></div>
+  </div>
+  <div class="card"><h2>Герои (за период)</h2><table id="heroes"></table><p class="mut" style="margin:8px 0 0">Победы считаются только в доигранных партиях. Процент побед имеет смысл, когда игр с героем хотя бы 10.</p></div>
+  <div class="card"><h2>Последние партии</h2><table id="games"></table></div>
+ </div>
+</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script>
+(function(){
+const CFG={apiKey:"AIzaSyAibC4czDrH3YTYHcUxkmbxb-lj1hSVo8Q",authDomain:"push-and-break.firebaseapp.com",databaseURL:"https://push-and-break-default-rtdb.europe-west1.firebasedatabase.app",projectId:"push-and-break",appId:"1:1014230689426:web:ab92e896eda4a6eafca84b"};
+const DB=CFG.databaseURL;
+const HN={"twin":"Разрушитель","seer":"Провидец","sage":"Мудрец","merch":"Торговец","luck":"Фортуна","walk":"Странник","vamp":"Кровопийца","siege":"Осадник","bers":"Берсерк","shadow":"Тень","archer":"Лучница","guard":"Страж","shaman":"Шаман","hunter":"Охотник","eng":"Инженер","witch":"Ледяная ведьма","necro":"Некромант","alch":"Алхимик","pirate":"Пират","paladin":"Паладин","chrono":"Часовщик","puppet":"Кукловод","mimic":"Двойник","voodoo":"Колдунья вуду","astro":"Звездочёт","storm":"Повелитель бурь","temper":"Искуситель","gate":"Привратница","revenant":"Неупокоенный","bard":"Бард"};
+const FAC=['Свет','Тьма','Природа','Глубины','Пламя','Пустыня'];
+const TMN={ffa:'каждый сам за себя','2v2':'2 на 2','3v3':'3 на 3','2v2v2':'2 на 2 на 2'};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+firebase.initializeApp(CFG);const auth=firebase.auth();
+let DATA=null,timer=0;
+$('btnIn').onclick=()=>{$('err').textContent='';auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>{if(e.code==='auth/popup-blocked'||e.code==='auth/operation-not-supported-in-this-environment')auth.signInWithRedirect(new firebase.auth.GoogleAuthProvider());else $('err').textContent='Не удалось войти: '+e.message;});};
+$('btnOut').onclick=()=>auth.signOut();
+$('btnRef').onclick=()=>load();
+$('range').onchange=()=>DATA&&draw();
+$('btnClean').onclick=()=>clean();
+auth.onAuthStateChanged(u=>{
+ $('login').classList.toggle('hidden',!!u);$('app').classList.toggle('hidden',!u);clearInterval(timer);
+ if(u){load();timer=setInterval(load,30000);}
+});
+async function get(path,q){const t=await auth.currentUser.getIdToken();const r=await fetch(`${DB}/${path}.json?auth=${t}${q||''}`);if(r.status===401||r.status===403)throw new Error('denied');return r.json();}
+async function del(path){const t=await auth.currentUser.getIdToken();return fetch(`${DB}/${path}.json?auth=${t}`,{method:'DELETE'});}
+async function load(){
+ try{const [games,sess,live]=await Promise.all([get('stats/games'),get('stats/sess'),get('stats/live')]);DATA={games:games||{},sess:sess||{},live:live||{},at:Date.now()};draw();}
+ catch(e){if(e.message==='denied'){$('app').classList.add('hidden');$('login').classList.remove('hidden');$('err').textContent='У этого аккаунта нет доступа к статистике ('+(auth.currentUser&&auth.currentUser.email)+').';}else $('upd').textContent='Ошибка загрузки: '+e.message;}
+}
+const day=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+const fmtD=ms=>{if(!ms)return '0 мин';const m=Math.round(ms/60000);return m<60?m+' мин':Math.floor(m/60)+' ч '+(m%60)+' мин';};
+const fmtT=t=>{const d=new Date(t);return d.toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});};
+const pct=(a,b)=>b?Math.round(a*100/b)+'%':'—';
+function modeName(s){const how=s.net?'по сети':s.bots&&s.bots>=s.n-1?'с ботами':s.bots?'за одним экраном + боты':'за одним экраном';return `${s.n} игр. · ${TMN[s.tm]||s.tm} · ${how}`;}
+function status(g){if(g.e)return 'end';const last=(g.p&&g.p.t)||g.s.t;return Date.now()-last<20*60000?'live':'ab';}
+function draw(){
+ const D=DATA,now=Date.now(),days=+$('range').value,from=days>=3650?0:(days===1?new Date(new Date().setHours(0,0,0,0)).getTime():now-days*864e5);
+ const G=Object.entries(D.games).filter(([k,g])=>g&&g.s&&g.s.t).map(([k,g])=>Object.assign({id:k},g)).sort((a,b)=>b.s.t-a.s.t);
+ const S=Object.values(D.sess).filter(s=>s&&s.t);
+ const liveAll=Object.values(D.live).filter(l=>l&&now-l.t<150000),inGame=liveAll.filter(l=>l.g);
+ const g=G.filter(x=>x.s.t>=from),s=S.filter(x=>x.t>=from);
+ const done=g.filter(x=>x.e),ab=g.filter(x=>status(x)==='ab'),act=G.filter(x=>status(x)==='live');
+ const avgMs=done.length?done.reduce((a,x)=>a+(x.e.ms||0),0)/done.length:0,avgR=done.length?done.reduce((a,x)=>a+(x.e.r||0),0)/done.length:0;
+ $('upd').textContent='Обновлено '+new Date(D.at).toLocaleTimeString('ru-RU')+'. Страница обновляется сама каждые 30 секунд.';
+ const K=[['live','Сейчас на сайте',liveAll.length,'открыта вкладка с игрой'],['live','Сейчас играют',inGame.length,'партий идёт: '+act.length],
+  ['','Посетителей',s.length,'новых: '+s.filter(x=>!x.ret).length],['','Партий начато',g.length,'на посетителя: '+(s.length?(g.length/s.length).toFixed(1):'—')],
+  ['','Доиграно',done.length,'это '+pct(done.length,g.length)+' от начатых'],['','Брошено',ab.length,'не дошли до победы'],
+  ['','Средняя партия',fmtD(avgMs),'раундов: '+(avgR?avgR.toFixed(0):'—')],['','С телефона',pct(s.filter(x=>x.mob).length,s.length),'посетителей']];
+ $('kpis').innerHTML=K.map(k=>`<div class="kpi ${k[0]}"><small>${k[1]}</small><b>${k[2]}</b><small>${k[3]}</small></div>`).join('');
+ // chart
+ const nd=Math.min(days>=3650?60:Math.max(days,7),60),keys=[];for(let i=nd-1;i>=0;i--)keys.push(day(now-i*864e5));
+ const cnt=(arr,f)=>{const m={};arr.forEach(x=>{const k=day(f(x));m[k]=(m[k]||0)+1;});return m;};
+ const cV=cnt(S,x=>x.t),cG=cnt(G,x=>x.s.t),cE=cnt(G.filter(x=>x.e),x=>x.s.t);
+ const mx=Math.max(1,...keys.map(k=>Math.max(cV[k]||0,cG[k]||0))),W=900,H=200,bw=W/keys.length;
+ let svg=`<svg viewBox="0 0 ${W} ${H+24}">`;
+ keys.forEach((k,i)=>{const x=i*bw,v=cV[k]||0,gg=cG[k]||0,e=cE[k]||0,h=n=>n/mx*(H-14),w=Math.max(2,bw/3-2);
+  svg+=`<g><title>${k}: посетителей ${v}, партий ${gg}, доиграно ${e}</title><rect x="${x+2}" y="${H-h(v)}" width="${w}" height="${h(v)}" fill="#4fb3ff" rx="2"/><rect x="${x+2+w+1}" y="${H-h(gg)}" width="${w}" height="${h(gg)}" fill="#f3c34a" rx="2"/><rect x="${x+2+2*w+2}" y="${H-h(e)}" width="${w}" height="${h(e)}" fill="#5fd068" rx="2"/></g>`;
+  if(keys.length<=14||i%Math.ceil(keys.length/10)===0)svg+=`<text x="${x+bw/2}" y="${H+16}" fill="#9a92b8" font-size="11" text-anchor="middle">${k.slice(8)}.${k.slice(5,7)}</text>`;});
+ svg+=`<text x="4" y="12" fill="#9a92b8" font-size="11">макс. ${mx}</text></svg>`;$('chart').innerHTML=svg;
+ // modes
+ const rows=(m,tot)=>Object.entries(m).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div><span>${esc(k)}</span><span>${v} <span class="mut">(${pct(v,tot)})</span></span></div>`).join('')||'<div class="mut">пока нет данных</div>';
+ const mm={},how={};g.forEach(x=>{const k=modeName(x.s);mm[k]=(mm[k]||0)+1;const h=x.s.net?'По сети':x.s.bots?'С ботами':'Вдвоём за одним экраном';how[h]=(how[h]||0)+1;});
+ $('modes').innerHTML=rows(how,g.length)+'<div style="border:0;height:8px"></div>'+rows(mm,g.length);
+ const ref={};s.forEach(x=>{const k=x.ref?x.ref.replace(/^www\./,''):'прямой заход';ref[k]=(ref[k]||0)+1;});
+ $('visit').innerHTML=`<div><span>Новые</span><span>${s.filter(x=>!x.ret).length}</span></div><div><span>Вернувшиеся</span><span>${s.filter(x=>x.ret).length}</span></div><div><span>С телефона</span><span>${s.filter(x=>x.mob).length}</span></div><div><span>С компьютера</span><span>${s.filter(x=>!x.mob).length}</span></div><div style="border:0;height:8px"></div><div class="mut" style="border:0">Откуда пришли:</div>`+rows(ref,s.length);
+ // heroes
+ const HS={};Object.keys(HN).forEach(k=>HS[k]={p:0,hp:0,d:0,w:0});
+ g.forEach(x=>(x.s.h||[]).forEach((h,i)=>{if(!HS[h])HS[h]={p:0,hp:0,d:0,w:0};HS[h].p++;if(!(x.s.b||[])[i])HS[h].hp++;if(x.e){HS[h].d++;if((x.e.wh||[]).includes(h))HS[h].w++;}}));
+ const hr=Object.entries(HS).sort((a,b)=>b[1].p-a[1].p||a[0].localeCompare(b[0])),mp=Math.max(1,...hr.map(x=>x[1].p));
+ $('heroes').innerHTML='<tr><th>Герой</th><th class="n">Игр</th><th></th><th class="n">Выбрали люди</th><th class="n">Доиграно</th><th class="n">Побед</th><th class="n">% побед</th></tr>'+hr.map(([k,v])=>`<tr><td>${esc(HN[k]||k)}</td><td class="n">${v.p}</td><td><div class="bar"><i style="width:${v.p/mp*100}%"></i></div></td><td class="n">${v.hp}</td><td class="n">${v.d}</td><td class="n">${v.w}</td><td class="n">${v.d?pct(v.w,v.d):'—'}</td></tr>`).join('');
+ // games
+ const st={live:'<span class="pill p-live">идёт</span>',end:'<span class="pill p-end">доиграна</span>',ab:'<span class="pill p-ab">брошена</span>'};
+ $('games').innerHTML='<tr><th>Начало</th><th>Статус</th><th>Режим</th><th>Герои</th><th class="n">Раунд</th><th class="n">Длительность</th><th>Победа</th><th>Устройство</th></tr>'+G.slice(0,60).map(x=>{const S2=x.s,stt=status(x),r=x.e?x.e.r:x.p?x.p.r:1,ms=x.e?x.e.ms:x.p?x.p.ms:0;
+  const heroes=(S2.h||[]).map((h,i)=>`${esc(HN[h]||h)}${(S2.b||[])[i]?' 🤖':''}`).join(', ');
+  const win=x.e?`${FAC[(S2.f||[])[x.e.w]]||('сторона '+(x.e.w+1))}: ${(x.e.wh||[]).map(h=>esc(HN[h]||h)).join(', ')}${x.e.hw?'':' (боты)'}`:'';
+  return `<tr><td>${fmtT(S2.t)}</td><td>${st[stt]}</td><td>${esc(modeName(S2))}</td><td>${heroes}</td><td class="n">${r||''}</td><td class="n">${fmtD(ms)}</td><td>${win}</td><td>${S2.mob?'📱':'💻'}</td></tr>`;}).join('');
+}
+async function clean(){
+ if(!confirm('Удалить онлайн-комнаты старше 2 дней и устаревшие отметки онлайна? Статистика партий не удаляется.'))return;
+ const b=$('btnClean');b.disabled=true;b.textContent='Чищу...';let n=0;
+ try{
+  const rooms=await get('rooms','&shallow=true')||{};const lim=Date.now()-2*864e5;
+  for(const k of Object.keys(rooms)){const c=await get('rooms/'+k+'/lobby/created');if(!c||c<lim){await del('rooms/'+k);n++;}}
+  const live=await get('stats/live')||{};for(const [k,v] of Object.entries(live)){if(!v||Date.now()-v.t>10*60000){await del('stats/live/'+k);}}
+  alert('Готово. Удалено комнат: '+n);
+ }catch(e){alert('Ошибка: '+e.message);}
+ b.disabled=false;b.textContent='Очистить старое';load();
+}
+})();
+</script>
+</body>
+</html>
