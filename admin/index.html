@@ -59,9 +59,11 @@ td.n,th.n{text-align:right}
    <select id="range"><option value="1">Сегодня</option><option value="7" selected>7 дней</option><option value="30">30 дней</option><option value="3650">Всё время</option></select>
    <button id="btnRef">Обновить</button>
    <button id="btnClean" title="Удалить онлайн-комнаты старше 2 дней и устаревшие отметки онлайна">Очистить старое</button>
+   <button id="btnWipe" title="Удалить всю собранную статистику и начать с нуля">Очистить статистику</button>
    <button id="btnOut">Выйти</button>
   </header>
   <p class="mut" id="upd" style="margin:-8px 0 12px"></p>
+  <p class="mut" style="margin:-6px 0 12px;font-size:12px">Ваши собственные заходы из этого браузера и заходы роботов не учитываются.</p>
   <div class="grid kpis" id="kpis"></div>
   <div class="card chart"><h2>По дням</h2><div id="chart"></div><div class="legend"><span><i style="background:var(--blue)"></i>посетители</span><span><i style="background:var(--gold)"></i>партии</span><span><i style="background:var(--grn)"></i>доиграно</span></div></div>
   <div class="grid two">
@@ -90,9 +92,10 @@ $('btnOut').onclick=()=>auth.signOut();
 $('btnRef').onclick=()=>load();
 $('range').onchange=()=>DATA&&draw();
 $('btnClean').onclick=()=>clean();
+$('btnWipe').onclick=async()=>{if(!confirm('Удалить ВСЮ статистику (посещения и партии) и начать с нуля? Это нельзя отменить.'))return;try{await del('stats/sess');await del('stats/games');await del('stats/live');}catch(e){alert('Ошибка: '+e.message);}load();};
 auth.onAuthStateChanged(u=>{
  $('login').classList.toggle('hidden',!!u);$('app').classList.toggle('hidden',!u);clearInterval(timer);
- if(u){load();timer=setInterval(load,30000);}
+ if(u){try{localStorage.setItem('pb_owner','1');}catch(e){}load();timer=setInterval(load,30000);}
 });
 async function get(path,q){const t=await auth.currentUser.getIdToken();const r=await fetch(`${DB}/${path}.json?auth=${t}${q||''}`);if(r.status===401||r.status===403)throw new Error('denied');return r.json();}
 async function del(path){const t=await auth.currentUser.getIdToken();return fetch(`${DB}/${path}.json?auth=${t}`,{method:'DELETE'});}
@@ -103,6 +106,7 @@ async function load(){
 const day=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
 const fmtD=ms=>{if(!ms)return '0 мин';const m=Math.round(ms/60000);return m<60?m+' мин':Math.floor(m/60)+' ч '+(m%60)+' мин';};
 const fmtT=t=>{const d=new Date(t);return d.toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});};
+const uniq=a=>{const v=new Set();let n=0;a.forEach(x=>{if(x.vid)v.add(x.vid);else if(!x.ret)n++;});return v.size+n;};
 const pct=(a,b)=>b?Math.round(a*100/b)+'%':'—';
 function modeName(s){const how=s.net?'по сети':s.bots&&s.bots>=s.n-1?'с ботами':s.bots?'за одним экраном + боты':'за одним экраном';return `${s.n} игр. · ${TMN[s.tm]||s.tm} · ${how}`;}
 function status(g){if(g.e)return 'end';const last=(g.p&&g.p.t)||g.s.t;return Date.now()-last<20*60000?'live':'ab';}
@@ -116,7 +120,7 @@ function draw(){
  const avgMs=done.length?done.reduce((a,x)=>a+(x.e.ms||0),0)/done.length:0,avgR=done.length?done.reduce((a,x)=>a+(x.e.r||0),0)/done.length:0;
  $('upd').textContent='Обновлено '+new Date(D.at).toLocaleTimeString('ru-RU')+'. Страница обновляется сама каждые 30 секунд.';
  const K=[['live','Сейчас на сайте',liveAll.length,'открыта вкладка с игрой'],['live','Сейчас играют',inGame.length,'партий идёт: '+act.length],
-  ['','Посетителей',s.length,'новых: '+s.filter(x=>!x.ret).length],['','Партий начато',g.length,'на посетителя: '+(s.length?(g.length/s.length).toFixed(1):'—')],
+  ['','Посетителей',uniq(s),'заходов: '+s.length],['','Партий начато',g.length,'на посетителя: '+(uniq(s)?(g.length/uniq(s)).toFixed(1):'—')],
   ['','Доиграно',done.length,'это '+pct(done.length,g.length)+' от начатых'],['','Брошено',ab.length,'не дошли до победы'],
   ['','Средняя партия',fmtD(avgMs),'раундов: '+(avgR?avgR.toFixed(0):'—')],['','С телефона',pct(s.filter(x=>x.mob).length,s.length),'посетителей']];
  $('kpis').innerHTML=K.map(k=>`<div class="kpi ${k[0]}"><small>${k[1]}</small><b>${k[2]}</b><small>${k[3]}</small></div>`).join('');
@@ -135,7 +139,7 @@ function draw(){
  const mm={},how={};g.forEach(x=>{const k=modeName(x.s);mm[k]=(mm[k]||0)+1;const h=x.s.net?'По сети':x.s.bots?'С ботами':'Вдвоём за одним экраном';how[h]=(how[h]||0)+1;});
  $('modes').innerHTML=rows(how,g.length)+'<div style="border:0;height:8px"></div>'+rows(mm,g.length);
  const ref={};s.forEach(x=>{const k=x.ref?x.ref.replace(/^www\./,''):'прямой заход';ref[k]=(ref[k]||0)+1;});
- $('visit').innerHTML=`<div><span>Новые</span><span>${s.filter(x=>!x.ret).length}</span></div><div><span>Вернувшиеся</span><span>${s.filter(x=>x.ret).length}</span></div><div><span>С телефона</span><span>${s.filter(x=>x.mob).length}</span></div><div><span>С компьютера</span><span>${s.filter(x=>!x.mob).length}</span></div><div style="border:0;height:8px"></div><div class="mut" style="border:0">Откуда пришли:</div>`+rows(ref,s.length);
+ $('visit').innerHTML=`<div><span>Уникальных посетителей</span><span>${uniq(s)}</span></div><div><span>Всего заходов</span><span>${s.length}</span></div><div><span>Заходы вернувшихся</span><span>${s.filter(x=>x.ret).length}</span></div><div><span>С телефона</span><span>${s.filter(x=>x.mob).length}</span></div><div><span>С компьютера</span><span>${s.filter(x=>!x.mob).length}</span></div><div style="border:0;height:8px"></div><div class="mut" style="border:0">Откуда пришли:</div>`+rows(ref,s.length);
  // heroes
  const HS={};Object.keys(HN).forEach(k=>HS[k]={p:0,hp:0,d:0,w:0});
  g.forEach(x=>(x.s.h||[]).forEach((h,i)=>{if(!HS[h])HS[h]={p:0,hp:0,d:0,w:0};HS[h].p++;if(!(x.s.b||[])[i])HS[h].hp++;if(x.e){HS[h].d++;if((x.e.wh||[]).includes(h))HS[h].w++;}}));
